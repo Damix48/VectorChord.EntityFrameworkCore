@@ -9,6 +9,7 @@ namespace VectorChord.EntityFrameworkCore.Internal;
 internal static class VectorChordRqOptionsToml
 {
     private const string Residual = "residual_quantization";
+    private const string Rerank = "rerank_in_table";
     private const string Lists = "build.internal.lists";
     private const string Threads = "build.internal.build_threads";
     private const string Spherical = "build.internal.spherical_centroids";
@@ -25,6 +26,7 @@ internal static class VectorChordRqOptionsToml
                 switch (key)
                 {
                     case Residual: options.ResidualQuantization = bool.Parse(value); break;
+                    case Rerank: options.RerankInTable = bool.Parse(value); break;
                     case Spherical: options.SphericalCentroids = bool.Parse(value); break;
                     case Threads: options.BuildThreads = int.Parse(value, CultureInfo.InvariantCulture); break;
                     case Lists: options.Lists = ParseLists(value); break;
@@ -43,6 +45,8 @@ internal static class VectorChordRqOptionsToml
         var overrides = new List<(string Key, string Line)>();
         if (options.ResidualQuantization is { } residual)
             overrides.Add((Residual, Residual + " = " + (residual ? "true" : "false")));
+        if (options.RerankInTable is { } rerank)
+            overrides.Add((Rerank, Rerank + " = " + (rerank ? "true" : "false")));
         if (options.Lists is { } lists)
             overrides.Add((Lists, Lists + " = [" + string.Join(", ", lists) + "]"));
         if (options.BuildThreads is { } threads)

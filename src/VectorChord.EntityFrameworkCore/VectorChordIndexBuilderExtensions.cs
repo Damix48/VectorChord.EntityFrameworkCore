@@ -22,6 +22,8 @@ public static class VectorChordIndexBuilderExtensions
         var toml = new List<string>();
         if (options.ResidualQuantization is { } residual)
             toml.Add("residual_quantization = " + (residual ? "true" : "false"));
+        if (options.RerankInTable is { } rerank)
+            toml.Add("rerank_in_table = " + (rerank ? "true" : "false"));
         if (options.Lists is not null)
             toml.Add("build.internal.lists = [" + string.Join(", ", options.Lists) + "]");
         if (options.BuildThreads is { } threads)

@@ -13,6 +13,7 @@ public sealed class VectorChordRqIndexOptions
     public int[]? Lists { get; set; }
     public int? BuildThreads { get; set; }
     public bool? ResidualQuantization { get; set; }
+    public bool? RerankInTable { get; set; }
     public bool? SphericalCentroids { get; set; }
     public int[]? Probes { get; set; }
     public double? Epsilon { get; set; }

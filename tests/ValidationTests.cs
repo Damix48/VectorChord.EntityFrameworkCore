@@ -47,12 +47,13 @@ public sealed class ValidationTests
             {
                 o.Lists = [10, 100];
                 o.BuildThreads = 2;
+                o.RerankInTable = true;
                 o.Probes = [1, 10];
                 o.Epsilon = 1.25;
             });
         });
         var index = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Shape))!.GetIndexes().Single();
-        Assert.Equal("build.internal.lists = [10, 100]\nbuild.internal.build_threads = 2",
+        Assert.Equal("rerank_in_table = true\nbuild.internal.lists = [10, 100]\nbuild.internal.build_threads = 2",
             index["Npgsql:StorageParameter:options"]);
         Assert.Equal("1,10", index["Npgsql:StorageParameter:probes"]);
         Assert.Equal("1.25", index["Npgsql:StorageParameter:epsilon"]);
