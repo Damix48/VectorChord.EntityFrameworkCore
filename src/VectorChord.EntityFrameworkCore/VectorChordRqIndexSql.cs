@@ -42,15 +42,18 @@ public static class VectorChordRqIndexSql
 
         if (index.GetMethod() != "vchordrq")
             throw new ArgumentException("Only vchordrq indexes can be rebuilt.", nameof(index));
-        if (index.GetOperators() is not [var opclass])
-            throw new ArgumentException("The index has no single operator class; configure it with HasVectorChordRq.", nameof(index));
-        if (index.Properties.Count != 1)
-            throw new ArgumentException("VectorChord indexes are single-column.", nameof(index));
+        if (index.GetOperators() is not { Count: > 0 } opclasses)
+            throw new ArgumentException("The index has no operator class; configure it with HasVectorChordRq.", nameof(index));
         if (!Tables(index).Contains(table))
             throw new ArgumentException("The index is not mapped to the given table.", nameof(table));
 
-        var property = (IReadOnlyProperty)index.Properties[0];
-        var column = property.GetColumnName(table) ?? property.Name;
+        // Filter key columns after the vector carry an operator class only when the caller chose one.
+        var columns = string.Join(", ", index.Properties.Select((property, i) =>
+        {
+            var name = ((IReadOnlyProperty)property).GetColumnName(table) ?? property.Name;
+            var column = Quote(name);
+            return i < opclasses.Count && opclasses[i] is { } opclass ? column + " " + opclass : column;
+        }));
         var indexName = index.GetDatabaseName(table) ?? index.Name
             ?? throw new ArgumentException("The index has no name.", nameof(index));
         var scratch = ScratchName(indexName);
@@ -60,7 +63,7 @@ public static class VectorChordRqIndexSql
         return
         [
             $"DROP INDEX {concurrentlySql}IF EXISTS {Quote(table.Schema, scratch)}",
-            $"CREATE INDEX {concurrentlySql}{Quote(table.Schema, scratch)} ON {Quote(table.Schema, table.Name)} USING vchordrq ({Quote(column)} {opclass}){Storage(index, options)}",
+            $"CREATE INDEX {concurrentlySql}{Quote(table.Schema, scratch)} ON {Quote(table.Schema, table.Name)} USING vchordrq ({columns}){Storage(index, options)}",
             $"DROP INDEX {concurrentlySql}{Quote(table.Schema, indexName)}",
             $"ALTER INDEX {Quote(table.Schema, scratch)} RENAME TO {Quote(indexName)}",
         ];

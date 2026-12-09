@@ -152,6 +152,36 @@ rq.Lists = lists == 0 ? null : [lists];
 `Probes`, `Epsilon`, `MaxSimRefine`, and `MaxSimThreshold` set default search
 options for this index. Unspecified values retain server defaults.
 
+### Filter keys
+
+An RQ index takes filter columns after the vector, which VectorChord evaluates
+inside each IVF list instead of filtering rows after the scan:
+
+```csharp
+modelBuilder.Entity<Ticket>()
+    .HasIndex(x => new { x.Embedding, x.TenantId })
+    .HasVectorChordRq(DistanceMetric.Cosine, rq =>
+    {
+        rq.Lists = [1000];
+        rq.Probes = [10];
+    });
+```
+
+Then `Where(x => x.TenantId == tenant).OrderBy(x => x.Embedding.CosineDistance(query))`
+pushes `tenant` into the index, and only matching lists are read. The vector must be
+the first column; the filter columns use PostgreSQL's default operator class for
+their type, which vchord defines for `uuid`, `int2/4/8`, `date`, `timestamp(tz)`,
+`oid`, `bool`, `float4/8`, and enums. To store narrower hashed keys (equality
+conditions only), pass the operator classes yourself:
+
+```csharp
+.HasVectorChordRq(DistanceMetric.Cosine)
+.HasOperators("rabitq8_cosine_ops", "int4_hash_ops")
+```
+
+`vchordg` does not support filter keys. Cap how far a filtered scan expands with
+`MaxProbes` (see below); the server default visits every list.
+
 ### Graph
 
 ```csharp
@@ -170,7 +200,8 @@ The graph access method is marked preview in VectorChord's documentation.
 It does not support MaxSim.
 
 Metrics are `L2`, `Cosine`, `NegativeInnerProduct`, and (RQ arrays only) `MaxSim`.
-Indexes must be non-unique and single-column.
+Indexes must be non-unique. `vchordg` is single-column; `vchordrq` accepts filter
+columns after the vector.
 
 Advanced options remain available through Npgsql's `HasMethod`, `HasOperators`,
 `HasStorageParameter`, and `IsCreatedConcurrently` APIs. Treat raw SQL/TOML as
@@ -278,7 +309,9 @@ apply to all searches in that transaction, not a single index or LINQ expression
 They take precedence over index defaults. Probe levels must match the index's
 partition hierarchy.
 
-RQ also exposes `MaxScanTuples`, `MaxSimRefine`, and `MaxSimThreshold`.
+RQ also exposes `MaxScanTuples`, `MaxSimRefine`, `MaxSimThreshold`, and `MaxProbes`,
+the cap on lists a scan with filter keys visits once its probed lists run out
+(`-1`, the default, is every list).
 `SetVectorChordGraphSearchOptionsAsync` exposes `EfSearch`, `BeamSearch`, and
 `MaxScanTuples`.
 
@@ -338,10 +371,10 @@ quantized arrays, reverse engineering, and compiled models are not part of the
 tested surface. Dense and quantized columns in one distance operation must have
 compatible representations; comparisons between different RaBitQ formats are rejected.
 
-VectorChord 1.5.0 supports PostgreSQL 15-19. Filter-key (multi-column) indexes and
-server options this library does not model (`max_probes`, `io_search`, `io_rerank`,
-`zone_maps`, query sampling) are outside the supported surface; configure them with
-Npgsql's `HasMethod`, `HasOperators`, and `HasStorageParameter`.
+VectorChord 1.5.0 supports PostgreSQL 15-19. Server options this library does not
+model (`io_search`, `io_rerank`, `zone_maps`, `degree_of_parallelism`, external builds,
+query sampling) are outside the supported surface; configure them with Npgsql's
+`HasMethod`, `HasOperators`, and `HasStorageParameter`.
 
 ## Releasing
 

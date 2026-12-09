@@ -11,10 +11,25 @@ namespace VectorChord.Tests;
 public sealed class ValidationTests
 {
     [Fact]
-    public void Unique_and_multicolumn_indexes_are_rejected()
+    public void Unique_indexes_and_non_vector_leading_columns_are_rejected()
     {
         AssertInvalid(e => e.HasIndex(x => x.Embedding).IsUnique().HasVectorChordRq(DistanceMetric.L2));
         AssertInvalid(e => e.HasIndex(x => new { x.Id, x.Embedding }).HasVectorChordRq(DistanceMetric.L2));
+        AssertInvalid(e => e.HasIndex(x => new { x.Embedding, x.Id }).HasVectorChordGraph(DistanceMetric.L2));
+    }
+
+    [Fact]
+    public void Filter_keys_follow_the_vector_and_keep_user_operator_classes()
+    {
+        using var db = new ValidationDb(e =>
+        {
+            e.Property(x => x.Embedding).HasColumnType("rabitq8(3)");
+            e.HasIndex(x => new { x.Embedding, x.Id }).HasVectorChordRq(DistanceMetric.Cosine);
+        });
+        var index = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Shape))!.GetIndexes().Single();
+        Assert.Equal(["rabitq8_cosine_ops"], index.GetOperators());
+        Assert.Equal(DistanceMetric.Cosine, index.GetVectorChordDistanceMetric());
+        Assert.Contains("(\"Embedding\" rabitq8_cosine_ops, \"Id\")", db.Database.GenerateCreateScript());
     }
 
     [Fact]

@@ -31,8 +31,9 @@ public static class VectorChordDatabaseExtensions
         // Index annotations do not survive into the runtime model.
         var entity = database.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(TEntity))
             ?? throw new InvalidOperationException($"{typeof(TEntity).Name} is not part of the model.");
+        // A keyed index is identified by its leading vector column.
         var index = entity.GetIndexes().FirstOrDefault(i => i.GetMethod() == "vchordrq"
-                && i.Properties.Count == 1 && i.Properties[0].Name == name)
+                && i.Properties.Count > 0 && i.Properties[0].Name == name)
             ?? throw new InvalidOperationException($"No vchordrq index is configured on {typeof(TEntity).Name}.{name}.");
 
         var options = index.GetVectorChordRqOptions() ?? new VectorChordRqIndexOptions();
@@ -47,12 +48,14 @@ public static class VectorChordDatabaseExtensions
         ArgumentNullException.ThrowIfNull(options);
         VectorOptionValidation.Probes(options.Probes);
         VectorOptionValidation.Range(options.Epsilon, 0, 4, nameof(options.Epsilon));
+        VectorOptionValidation.Range(options.MaxProbes, -1, int.MaxValue, nameof(options.MaxProbes));
         VectorOptionValidation.Range(options.MaxScanTuples, -1, int.MaxValue, nameof(options.MaxScanTuples));
         VectorOptionValidation.Range(options.MaxSimRefine, 0, int.MaxValue, nameof(options.MaxSimRefine));
         VectorOptionValidation.Range(options.MaxSimThreshold, 0, int.MaxValue, nameof(options.MaxSimThreshold));
         var values = new Dictionary<string, string>();
         if (options.Probes is not null) values.Add("probes", VectorOptionValidation.FormatProbes(options.Probes));
         Add(values, "epsilon", options.Epsilon);
+        Add(values, "max_probes", options.MaxProbes);
         Add(values, "max_scan_tuples", options.MaxScanTuples);
         Add(values, "maxsim_refine", options.MaxSimRefine);
         Add(values, "maxsim_threshold", options.MaxSimThreshold);

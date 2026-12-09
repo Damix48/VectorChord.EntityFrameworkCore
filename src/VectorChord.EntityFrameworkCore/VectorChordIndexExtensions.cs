@@ -50,7 +50,7 @@ public static class VectorChordIndexExtensions
     public static DistanceMetric? GetVectorChordDistanceMetric(this IReadOnlyIndex index)
     {
         ArgumentNullException.ThrowIfNull(index);
-        if (index.GetOperators() is not [var opclass])
+        if (index.GetOperators() is not { Count: > 0 } opclasses || opclasses[0] is not { } opclass)
             return null;
         var name = opclass.EndsWith("_ops", StringComparison.Ordinal) ? opclass[..^4] : opclass;
         return name.EndsWith("_cosine", StringComparison.Ordinal) ? DistanceMetric.Cosine

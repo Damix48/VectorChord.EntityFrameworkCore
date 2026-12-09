@@ -13,6 +13,7 @@ public sealed class TestDb(DbContextOptions<TestDb> options) : DbContext(options
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<Folder> Folders => Set<Folder>();
     public DbSet<Animal> Animals => Set<Animal>();
+    public DbSet<Ticket> Tickets => Set<Ticket>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -41,6 +42,15 @@ public sealed class TestDb(DbContextOptions<TestDb> options) : DbContext(options
         documents.HasIndex(x => x.Tokens).HasVectorChordRq(DistanceMetric.MaxSim);
         documents.HasIndex(x => x.Rq8Tokens).HasVectorChordRq(DistanceMetric.MaxSim);
         documents.HasIndex(x => x.Rq4Tokens).HasVectorChordRq(DistanceMetric.MaxSim);
+
+        var tickets = model.Entity<Ticket>();
+        tickets.Property(x => x.Embedding).HasColumnType("rabitq8(3)");
+        tickets.HasIndex(x => new { x.Embedding, x.TenantId })
+            .HasVectorChordRq(DistanceMetric.Cosine, o =>
+            {
+                o.Lists = [8];
+                o.Probes = [1];
+            });
 
         var animals = model.Entity<Animal>();
         animals.UseTpcMappingStrategy();
@@ -110,6 +120,13 @@ public abstract class Animal
 public sealed class Cat : Animal;
 
 public sealed class Dog : Animal;
+
+public sealed class Ticket
+{
+    public int Id { get; set; }
+    public int TenantId { get; set; }
+    public Vector? Embedding { get; set; }
+}
 
 public sealed class Folder
 {

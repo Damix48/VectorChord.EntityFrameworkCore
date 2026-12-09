@@ -69,6 +69,14 @@ public sealed class SqlTests
     }
 
     [Fact]
+    public void Filter_key_indexes_emit_the_vector_operator_class_and_leave_filter_columns_to_the_server()
+    {
+        using var db = TestDb.Create();
+        var script = db.Database.GenerateCreateScript();
+        Assert.Contains("(\"Embedding\" rabitq8_cosine_ops, \"TenantId\")", script);
+    }
+
+    [Fact]
     public void Create_script_contains_extensions_quantized_columns_and_indexes()
     {
         using var db = TestDb.Create();

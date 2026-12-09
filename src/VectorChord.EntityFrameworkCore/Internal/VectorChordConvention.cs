@@ -51,8 +51,11 @@ internal sealed class VectorChordConvention : IModelFinalizingConvention
                 var method = index.GetMethod();
                 if (method is not ("vchordrq" or "vchordg"))
                     continue;
-                if (index.IsUnique || index.Properties.Count != 1)
-                    throw new InvalidOperationException("VectorChord indexes must be non-unique, single-column indexes.");
+                if (index.IsUnique)
+                    throw new InvalidOperationException("VectorChord indexes must be non-unique.");
+                // vchordrq treats the leading column as the vector and the rest as filter keys; vchordg has no filter keys.
+                if (method == "vchordg" && index.Properties.Count != 1)
+                    throw new InvalidOperationException("vchordg indexes must be single-column.");
 
                 var property = (IReadOnlyProperty)index.Properties[0];
                 if (QuantizedVectorTypeMapping.IsQuantized(property.GetColumnType())
@@ -62,7 +65,7 @@ internal sealed class VectorChordConvention : IModelFinalizingConvention
                 var type = property.ClrType;
                 var element = type.IsArray ? type.GetElementType()! : type;
                 if (element != typeof(Vector) && element != typeof(HalfVector))
-                    throw new InvalidOperationException("VectorChord indexes require Vector or HalfVector properties.");
+                    throw new InvalidOperationException("The first column of a VectorChord index must be a Vector or HalfVector property.");
 
                 var metric = index.FindAnnotation(VectorChordIndexBuilderExtensions.MetricAnnotation)?.Value as string;
                 if (metric is null)
@@ -74,7 +77,15 @@ internal sealed class VectorChordConvention : IModelFinalizingConvention
                 var storage = QuantizedVectorTypeMapping.TryParseStoreType(property.GetColumnType(), out var quantizedType, out _)
                     ? quantizedType!
                     : element == typeof(HalfVector) ? "halfvec" : "vector";
-                index.Builder.HasAnnotation("Npgsql:IndexOperators", new[] { storage + "_" + metric + "_ops" });
+                var opclass = storage + "_" + metric + "_ops";
+                // Filter key columns keep the operator classes the caller configured and otherwise use
+                // PostgreSQL's default for their type, which vchord defines for every filter key type.
+                var configured = index.GetOperators();
+                // Npgsql reads the annotation back as string[].
+                string[] opclasses = configured is { Count: > 1 }
+                    ? [opclass, .. configured.Skip(1)]
+                    : [opclass];
+                index.Builder.HasAnnotation("Npgsql:IndexOperators", opclasses);
                 ((IMutableIndex)index).RemoveAnnotation(VectorChordIndexBuilderExtensions.MetricAnnotation);
             }
         }

@@ -474,4 +474,54 @@ public sealed class PostgreSqlTests(DatabaseFixture fixture) : IClassFixture<Dat
             Assert.Contains("Order By:", text);
         }
     }
+
+    [PostgreSqlFact]
+    public async Task Rebuild_keeps_filter_key_columns_and_untouched_options()
+    {
+        await using var db = TestDb.Create(fixture.Connection);
+        for (var i = 0; i < 32; i++)
+            db.Add(new Ticket { TenantId = i % 2, Embedding = Document.V(i % 3, i % 5, i % 7) });
+        await db.SaveChangesAsync();
+
+        await db.Database.RebuildVectorChordRqIndexAsync<Ticket>(x => x.Embedding, rq => rq.Lists = [4]);
+
+        var definition = await db.Database.SqlQueryRaw<string>(
+            "SELECT indexdef AS \"Value\" FROM pg_indexes WHERE tablename = 'Tickets' AND indexname LIKE 'IX_Tickets%'")
+            .SingleAsync();
+        Assert.Contains("(\"Embedding\" rabitq8_cosine_ops, \"TenantId\")", definition);
+        Assert.Contains("build.internal.lists = [4]", definition);
+        Assert.Contains("probes='1'", definition);
+    }
+
+    [PostgreSqlFact]
+    public async Task Filter_key_index_serves_tenant_filtered_search()
+    {
+        await using var db = TestDb.Create(fixture.Connection);
+        for (var i = 0; i < 300; i++)
+            db.Add(new Ticket { TenantId = i % 3, Embedding = Document.V(i % 5, i % 7, i % 11) });
+        await db.SaveChangesAsync();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL enable_seqscan = off");
+        await db.Database.SetVectorChordRqSearchOptionsAsync(new() { MaxProbes = 8 });
+        Assert.Equal("8", await db.Database.SqlQueryRaw<string>(
+            "SELECT current_setting('vchordrq.max_probes') AS \"Value\"").SingleAsync());
+
+        var vector = Document.V(1, 2, 3);
+        IQueryable<int> search = db.Tickets.Where(x => x.TenantId == 1)
+            .OrderBy(x => x.Embedding!.CosineDistance(vector)).Take(5).Select(x => x.TenantId);
+        Assert.All(await search.ToListAsync(), tenant => Assert.Equal(1, tenant));
+
+        await using var command = search.CreateDbCommand();
+        command.Transaction = tx.GetDbTransaction();
+        command.CommandText = "EXPLAIN (COSTS OFF) " + command.CommandText;
+        await using var reader = await command.ExecuteReaderAsync();
+        var plan = new List<string>();
+        while (await reader.ReadAsync()) plan.Add(reader.GetString(0));
+        var text = string.Join("\n", plan);
+        Assert.Contains("Index Scan", text);
+        // The filter key is pushed into the index, not applied above the scan.
+        Assert.Contains("Index Cond: (\"TenantId\" = 1)", text);
+        Assert.Contains("Order By:", text);
+    }
 }
