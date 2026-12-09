@@ -55,9 +55,6 @@ internal sealed class VectorChordTranslator(
             };
             var storage = quantized?.QuantizedType ?? left.TypeMapping!.StoreTypeNameBase;
             var threshold = sql.ApplyDefaultTypeMapping(arguments[offset + 2]);
-            // VectorChord 1.1.1's RaBitQ cosine operator returns -cosine, not 1-cosine.
-            if (quantized is not null && method.Name == "WithinCosineDistance")
-                threshold = sql.Subtract(threshold, sql.Constant(1f));
             var sphere = sql.Function("sphere",
                 [right, threshold],
                 nullable: false, argumentsPropagateNullability: [false, false],
@@ -75,11 +72,8 @@ internal sealed class VectorChordTranslator(
             "MaxSimDistance" => "@#",
             _ => throw new NotSupportedException($"The {method.Name} operator is not supported for RaBitQ storage.")
         };
-        var distance = new PgUnknownBinaryExpression(left, right, distanceOperator, method.ReturnType,
+        return new PgUnknownBinaryExpression(left, right, distanceOperator, method.ReturnType,
             mappings.FindMapping(method.ReturnType));
-        return quantized is not null && method.Name == "CosineDistance"
-            ? sql.Add(sql.Constant(1d), distance)
-            : distance;
     }
 
     private static readonly FrozenSet<MethodInfo> DbFunctionsOverloads = typeof(VectorChordDbFunctionsExtensions)

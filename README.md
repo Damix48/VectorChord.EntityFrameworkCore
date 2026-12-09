@@ -1,11 +1,13 @@
 # VectorChord.EntityFrameworkCore
 
 > **Unofficial community integration.** This project and its author are not
-> affiliated with, endorsed by, or sponsored by TensorChord or the VectorChord project.
+> affiliated with, endorsed by, or sponsored by TensorChord, PGSTY, or the VectorChord project.
 
 VectorChord integration for **.NET 10 / EF Core 10 / Npgsql 10** and
 **.NET 11 / EF Core 11 / Npgsql 11** (the `net11.0` build is tested against EF 11 RC).
-Tested against **PostgreSQL 17, pgvector 0.8.2, and VectorChord 1.1.1**.
+Tested against **PostgreSQL 17, 18, and 19, pgvector 0.8.7, and VectorChord 1.5.0**.
+Requires **VectorChord 1.3.0 or later**: earlier releases use a different RaBitQ cosine
+scale, so cosine distances and similarity filters would return wrong results.
 
 Reuses `Pgvector.Vector` and `Pgvector.HalfVector`. RaBitQ is a **database storage
 choice**, not another CLR type. Quantization and dequantization run in PostgreSQL.
@@ -226,10 +228,9 @@ only used when returning vector values to the application.
 
 ### Cosine compatibility
 
-`CosineDistance` uses pgvector's `1 - cosine similarity` scale for all storage types.
-VectorChord 1.1.1's raw RaBitQ cosine operators use a different scale; the library
-adjusts scores and thresholds automatically. Verify compatibility before upgrading
-VectorChord.
+`CosineDistance` uses pgvector's `1 - cosine similarity` scale for all storage types,
+including RaBitQ from VectorChord 1.3.0 onward. Zero-norm vectors have no direction,
+so the server returns `NaN` for their cosine distances; the library preserves that result.
 
 ### Multi-vector / MaxSim
 
@@ -337,9 +338,10 @@ quantized arrays, reverse engineering, and compiled models are not part of the
 tested surface. Dense and quantized columns in one distance operation must have
 compatible representations; comparisons between different RaBitQ formats are rejected.
 
-VectorChord 1.1.1 can produce `NaN` for some near-zero quantized L2 distances due to
-floating-point rounding. The library preserves the server's result rather than
-silently substituting another metric.
+VectorChord 1.5.0 supports PostgreSQL 15-19. Filter-key (multi-column) indexes and
+server options this library does not model (`max_probes`, `io_search`, `io_rerank`,
+`zone_maps`, query sampling) are outside the supported surface; configure them with
+Npgsql's `HasMethod`, `HasOperators`, and `HasStorageParameter`.
 
 ## Releasing
 
@@ -362,7 +364,7 @@ push step.
 
 This library builds on the work of the maintainers and contributors of:
 
-- [VectorChord](https://github.com/tensorchord/VectorChord), developed by TensorChord and its contributors.
+- [VectorChord (maintained as vchord)](https://github.com/pgsty/vchord), originally developed by TensorChord and now maintained by PGSTY and its contributors.
 - [pgvector](https://github.com/pgvector/pgvector) and [pgvector-dotnet](https://github.com/pgvector/pgvector-dotnet).
 - [Npgsql's EF Core provider](https://github.com/npgsql/efcore.pg) and [Entity Framework Core](https://github.com/dotnet/efcore).
 

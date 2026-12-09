@@ -24,6 +24,16 @@ public sealed class SqlTests
     }
 
     [Fact]
+    public void Cosine_distances_keep_the_pgvector_scale_for_quantized_storage()
+    {
+        using var db = TestDb.Create();
+        var query = Document.V(1, 2, 3);
+        var sql = db.Documents.Select(x => x.Rq8!.CosineDistance(query)).ToQueryString();
+        Assert.Contains("<=> quantize_to_rabitq8(", sql);
+        Assert.DoesNotContain("+ 1", sql);
+    }
+
+    [Fact]
     public void Fluent_and_DbFunctions_filters_translate_identically()
     {
         using var db = TestDb.Create();
@@ -32,7 +42,7 @@ public sealed class SqlTests
         var functions = db.Documents.Where(x => EF.Functions.WithinCosineDistance(x.Rq8, query, .2f)).ToQueryString();
         Assert.Equal(fluent, functions);
         Assert.Contains("<<=>> sphere(quantize_to_rabitq8(", fluent);
-        Assert.Contains("0.2 - 1", fluent);
+        Assert.Contains(", 0.2)", fluent);
     }
 
     [Fact]

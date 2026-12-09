@@ -98,6 +98,6 @@ public static class VectorChordDatabaseExtensions
             calls.Add("set_config({" + offset + "}, {" + (offset + 1) + "}, true)");
         }
         var statement = FormattableStringFactory.Create("SELECT " + string.Join(", ", calls), parameters.ToArray());
-        await database.ExecuteSqlInterpolatedAsync(statement, cancellationToken).ConfigureAwait(false);
+        await database.ExecuteSqlAsync(statement, cancellationToken).ConfigureAwait(false);
     }
 }

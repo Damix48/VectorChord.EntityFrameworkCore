@@ -58,27 +58,6 @@ internal sealed class VectorChordPostprocessor(
                 return update.Update((SelectExpression)Visit(update.SelectExpression), setters);
             }
 
-            if (node is SelectExpression selectExpression)
-            {
-                var visited = (SelectExpression)base.VisitExtension(selectExpression);
-                var orderings = visited.Orderings.Select(ordering =>
-                {
-                    if (visited.IsDistinct || visited.GroupBy.Count != 0)
-                        return ordering;
-                    // Removing the constant preserves ordering and exposes the index operator.
-                    return ordering.Expression is SqlBinaryExpression
-                    {
-                        OperatorType: ExpressionType.Add,
-                        Left: SqlConstantExpression { Value: 1d },
-                        Right: PgUnknownBinaryExpression { Operator: "<=>" } cosine
-                    } && cosine.Left.TypeMapping is QuantizedVectorTypeMapping
-                        ? ordering.Update(cosine)
-                        : ordering;
-                }).ToArray();
-                return visited.Update(visited.Tables, visited.Predicate, visited.GroupBy, visited.Having,
-                    visited.Projection, orderings, visited.Offset, visited.Limit);
-            }
-
             return base.VisitExtension(node);
         }
 
