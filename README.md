@@ -179,8 +179,9 @@ conditions only), pass the operator classes yourself:
 .HasOperators("rabitq8_cosine_ops", "int4_hash_ops")
 ```
 
-`vchordg` does not support filter keys. Cap how far a filtered scan expands with
-`MaxProbes` (see below); the server default visits every list.
+Filter keys require VectorChord 1.4.0 or later; `vchordg` does not support them.
+Cap how far a filtered scan expands with `MaxProbes` (see below); the server default
+visits every list.
 
 ### Graph
 

@@ -24,24 +24,28 @@ jobs:
     timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
-    services:
-      postgres:
-        image: tensorchord/vchord-postgres:pg17-v1.1.1
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
     env:
       VECTORCHORD_TEST_CONNECTION: Host=localhost;Port=5432;Database=vectorchord_dotnet_test;Username=postgres;Password=postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      # The published images stop at vchord 1.1.1, which predates the filter key and
+      # cosine semantics this library targets, so the server is built from the release
+      # package instead. See .github/postgres/Dockerfile.
+      - name: Start PostgreSQL with vchord
+        run: |
+          docker build --tag vchord-postgres .github/postgres
+          docker run --detach --name postgres --env POSTGRES_PASSWORD=postgres \
+            --publish 5432:5432 vchord-postgres -c shared_preload_libraries=vchord
+          for attempt in $(seq 1 30); do
+            # 127.0.0.1 skips the unix-socket-only server that initdb runs first.
+            if docker exec postgres pg_isready --host 127.0.0.1 --username postgres; then exit 0; fi
+            sleep 2
+          done
+          docker logs postgres
+          exit 1
 
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
